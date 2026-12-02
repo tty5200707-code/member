@@ -1,0 +1,2102 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>水川商行｜電商出貨與會員管理後台系統</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- QRCode.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Google Fonts: Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* 出貨單紙本視覺樣式（螢幕預覽與列印共用） */
+    .invoice-sheet {
+      background: #ffffff;
+      color: #000000;
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 20px 24px;
+      box-sizing: border-box;
+      font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+    }
+
+    .invoice-box {
+      border: 1px solid #000000;
+    }
+
+    .invoice-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: -1px;
+    }
+
+    .invoice-table th,
+    .invoice-table td {
+      border: 1px solid #000000;
+      padding: 4px 8px;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .invoice-table th {
+      font-weight: 500;
+      text-align: center;
+    }
+
+    /* 列印專用樣式 */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 10mm;
+      }
+
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      #print-area-wrapper {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+
+      .invoice-sheet {
+        max-width: 100% !important;
+        width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+      }
+
+      .page-break {
+        page-break-after: always;
+        break-after: page;
+      }
+
+      .page-break:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[#f1f5f9] text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Toast 訊息提示框 -->
+  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- 自訂確認對話框 Modal -->
+  <div id="confirm-modal" class="no-print fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+      <h3 id="confirm-title" class="text-lg font-bold text-slate-900 mb-2">確認操作</h3>
+      <p id="confirm-message" class="text-slate-600 text-sm mb-6">確定要執行此操作嗎？</p>
+      <div class="flex justify-end gap-3">
+        <button id="confirm-cancel-btn" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-medium transition">取消</button>
+        <button id="confirm-ok-btn" class="px-4 py-2 rounded-lg bg-rose-600 text-white hover:bg-rose-700 text-sm font-medium transition">確定執行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 類 MoneyBoss 電商 ERP 後台頂部深藍系統列 ==================== -->
+  <header class="no-print bg-[#1e293b] text-white border-b border-slate-700 sticky top-0 z-30 shadow-sm">
+    <div class="px-4 lg:px-6 h-14 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-sky-500 text-white flex items-center justify-center font-bold text-sm shadow-xs">
+          ERP
+        </div>
+        <div class="flex items-baseline gap-2.5">
+          <h1 class="text-base font-bold tracking-wide text-white" id="header-shop-name">水川商行｜出貨單與會員管理系統</h1>
+          <span class="hidden sm:inline-block text-[11px] bg-slate-700 text-sky-300 px-2 py-0.5 rounded">雲林三寶鰻 營運版</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-4 text-xs text-slate-300">
+        <div id="cloud-sync-badge" class="flex items-center gap-1.5 bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-full">
+          <span id="cloud-sync-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="cloud-sync-text" class="text-[11px] font-medium text-slate-200">雲端連線中...</span>
+        </div>
+        <span class="hidden md:inline">管理員：水川門市總部</span>
+        <button onclick="switchTab('create'); resetOrderForm();" class="bg-sky-600 hover:bg-sky-500 text-white px-3 py-1.5 rounded-lg font-medium transition shadow-xs">
+          + 快速開立新出貨單
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== ERP 主工作區：左側功能樹狀選單 + 右側內容工作台 ==================== -->
+  <div class="no-print flex-1 flex flex-col lg:flex-row">
+    
+    <!-- 左側 ERP 側邊導覽欄 -->
+    <aside class="w-full lg:w-56 bg-[#0f172a] text-slate-300 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-800">
+      <div class="p-3">
+        <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider px-3 py-2 hidden lg:block">
+          功能模組導覽
+        </div>
+        <nav class="flex lg:flex-col gap-1 overflow-x-auto pb-1 lg:pb-0">
+          <button onclick="switchTab('create')" id="nav-create" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition whitespace-nowrap bg-sky-600 text-white shadow-xs">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+            <span>1. 開立出貨單</span>
+          </button>
+
+          <button onclick="switchTab('orders')" id="nav-orders" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800 hover:text-white">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+            <span>2. 訂單列表與批次列印</span>
+          </button>
+
+          <button onclick="switchTab('members')" id="nav-members" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800 hover:text-white">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+            <span>3. 會員管理與購買紀錄</span>
+          </button>
+
+          <button onclick="switchTab('products')" id="nav-products" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800 hover:text-white">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
+            <span>4. 商品庫管理</span>
+          </button>
+
+          <button onclick="switchTab('backup')" id="nav-backup" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800 hover:text-white">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"></path></svg>
+            <span>5. 資料備份 / 匯入與系統設定</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- 側邊欄底部即時營運看板 -->
+      <div class="hidden lg:block p-4 mt-4 border-t border-slate-800 text-xs space-y-2.5">
+        <div class="text-slate-400 font-medium">系統營運摘要</div>
+        <div class="bg-slate-800/80 rounded-lg p-2.5 flex justify-between items-center">
+          <span class="text-slate-400">累積訂單數</span>
+          <span id="sidebar-order-count" class="font-bold text-white">0 筆</span>
+        </div>
+        <div class="bg-slate-800/80 rounded-lg p-2.5 flex justify-between items-center">
+          <span class="text-slate-400">累積會員數</span>
+          <span id="sidebar-member-count" class="font-bold text-sky-400">0 位</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 右側主內容工作台 -->
+    <main class="flex-1 p-4 lg:p-6 overflow-x-hidden">
+
+      <!-- ==================== 分頁 1：開立出貨單 ==================== -->
+      <section id="tab-create" class="tab-section space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-3 rounded-xl border border-slate-200 shadow-2xs">
+          <div class="flex items-center gap-2 text-sm">
+            <span class="text-slate-400">出貨管理</span>
+            <span class="text-slate-300">/</span>
+            <span class="font-bold text-slate-800">開立與列印出貨單</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="resetOrderForm()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium border border-slate-300 transition">
+              清空建立新單號
+            </button>
+            <button type="button" onclick="printSingleCurrentPreview()" class="text-xs px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-medium shadow-2xs transition">
+              列印此出貨單
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          
+          <!-- 左側：訂單表單編輯區 (5 cols) -->
+          <div class="xl:col-span-5 bg-white rounded-xl shadow-2xs border border-slate-200 p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                <span class="w-1.5 h-4 bg-sky-600 rounded-full"></span>
+                單據基本資料與收件人
+              </h2>
+            </div>
+
+            <!-- 訂單基本資料 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">右上角流水號</label>
+                <input type="text" id="form-serial" oninput="updateLivePreview()" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-sky-600 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">訂單單號</label>
+                <input type="text" id="form-order-id" oninput="updateLivePreview()" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-sky-600 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">訂單日期</label>
+                <input type="date" id="form-date" oninput="updateLivePreview()" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-sky-600 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">訂單來源</label>
+                <select id="form-source" onchange="updateLivePreview()" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white focus:border-sky-600 focus:outline-none">
+                  <option value="EC後台訂單">EC後台訂單</option>
+                  <option value="私訊訂購">私訊訂購</option>
+                  <option value="7-11 賣貨便">7-11 賣貨便</option>
+                  <option value="全家好賣家">全家好賣家</option>
+                  <option value="電話/現場訂購">電話/現場訂購</option>
+                  <option value="蝦皮購物">蝦皮購物</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- 會員連動與收件人資料 -->
+            <div class="bg-sky-50/70 border border-sky-200/80 rounded-xl p-3.5 space-y-3 relative">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-sky-900">會員快速搜尋（輸入電話或姓名自動帶入）</span>
+                <span id="member-badge" class="hidden text-[11px] px-2 py-0.5 rounded bg-sky-600 text-white font-medium">已帶入會員</span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">行動電話 *</label>
+                  <input type="text" id="form-phone" placeholder="例如：0936975296" oninput="handleMemberAutocomplete(this.value); updateLivePreview()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-sky-600 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">收件人姓名 *</label>
+                  <input type="text" id="form-name" placeholder="例如：李佩芳" oninput="handleMemberAutocomplete(this.value); updateLivePreview()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-sky-600 focus:outline-none" />
+                </div>
+              </div>
+
+              <!-- 會員自動搜尋下拉建議清單 -->
+              <div id="member-autocomplete-list" class="hidden bg-white border border-slate-300 rounded-lg shadow-lg divide-y divide-slate-100 max-h-40 overflow-y-auto"></div>
+
+              <!-- 顯示該會員備註提示 -->
+              <div id="form-member-note-alert" class="hidden text-xs bg-amber-50 border border-amber-200 text-amber-800 px-2.5 py-1.5 rounded-lg"></div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">金流方式</label>
+                  <select id="form-payment" onchange="updateLivePreview()" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white focus:border-sky-600 focus:outline-none">
+                    <option value="貨到付款">貨到付款</option>
+                    <option value="匯款轉帳">匯款轉帳</option>
+                    <option value="刷卡">刷卡</option>
+                    <option value="LINE Pay">LINE Pay</option>
+                    <option value="街口支付">街口支付</option>
+                    <option value="現金">現金</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">物流方式</label>
+                  <select id="form-shipping" onchange="handleShippingMethodChange(this.value)" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white focus:border-sky-600 focus:outline-none">
+                    <option value="超商取貨">超商取貨</option>
+                    <option value="冷凍宅配">冷凍宅配</option>
+                    <option value="常溫宅配">常溫宅配</option>
+                    <option value="面交">面交</option>
+                    <option value="自取">自取</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label id="form-address-label" class="block text-xs font-medium text-slate-700 mb-1">超商名稱 / 配送地址</label>
+                <input type="text" id="form-address" placeholder="例如：7-ELEVEN 莒光門市()" oninput="updateLivePreview()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-sky-600 focus:outline-none" />
+              </div>
+            </div>
+
+            <!-- 訂購商品與贈品明細 -->
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <label class="text-xs font-bold text-slate-700">訂購商品與贈品明細</label>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="addOrderItemRow({ name: '', price: 0, qty: 1, isGift: false })" class="text-xs px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 font-medium transition">
+                    + 新增商品列
+                  </button>
+                  <button type="button" onclick="addOrderItemRow({ name: '', price: 0, qty: 1, isGift: true })" class="text-xs px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 font-medium transition">
+                    + 新增贈品列
+                  </button>
+                </div>
+              </div>
+
+              <!-- 快速加入常用商品按鈕列 -->
+              <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                <p class="text-[11px] text-slate-500 mb-1.5">點選商品庫快速加入：</p>
+                <div id="quick-products-bar" class="flex flex-wrap gap-1.5"></div>
+              </div>
+
+              <!-- 明細表頭提示 -->
+              <div class="grid grid-cols-12 gap-1.5 px-2 text-[11px] font-medium text-slate-500">
+                <div class="col-span-5">品名(規格)</div>
+                <div class="col-span-2 text-right">單價(價值)</div>
+                <div class="col-span-2 text-right">數量</div>
+                <div class="col-span-2 text-center">贈品</div>
+                <div class="col-span-1 text-center">刪</div>
+              </div>
+
+              <!-- 商品列表容器 -->
+              <div id="form-items-container" class="space-y-2"></div>
+            </div>
+
+            <!-- 訂單備註與金額調整區 -->
+            <div class="space-y-3 pt-2 border-t border-slate-100">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">出貨單備註（選填，將顯示於左下角空白框內）</label>
+                <input type="text" id="form-order-note" placeholder="例如：請下午時段配送、附贈保冷袋..." oninput="updateLivePreview()" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-sky-600 focus:outline-none" />
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">折扣 (-)</label>
+                  <input type="number" id="form-discount" value="0" min="0" oninput="updateLivePreview()" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-right focus:border-sky-600 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">運費 (+)</label>
+                  <input type="number" id="form-shipping-fee" value="0" min="0" oninput="updateLivePreview()" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-right focus:border-sky-600 focus:outline-none" />
+                </div>
+              </div>
+            </div>
+
+            <!-- 儲存與列印操作按鈕 -->
+            <div class="pt-2 flex flex-col sm:flex-row gap-2.5">
+              <button type="button" onclick="saveCurrentOrder(false)" class="flex-1 bg-sky-600 hover:bg-sky-700 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-xs transition">
+                儲存訂單並更新會員
+              </button>
+              <button type="button" onclick="saveCurrentOrder(true)" class="flex-1 bg-[#1e293b] hover:bg-slate-800 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-xs transition">
+                儲存並立即列印出貨單
+              </button>
+            </div>
+          </div>
+
+          <!-- 右側：即時出貨單版面預覽 (7 cols) -->
+          <div class="xl:col-span-7 space-y-3">
+            <div class="bg-white rounded-xl shadow-2xs border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span class="text-xs font-bold text-slate-700">出貨單即時預覽（右上為「雲林三寶鰻」FB 粉絲專頁 QR Code）</span>
+              </div>
+              <span class="text-xs text-slate-400">支援 A4 / A5 半頁清晰黑框列印</span>
+            </div>
+
+            <!-- 預覽外框（模擬白紙） -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-300 overflow-x-auto p-2 sm:p-4">
+              <div id="live-invoice-preview"></div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ==================== 分頁 2：訂單列表與批次列印 ==================== -->
+      <section id="tab-orders" class="tab-section hidden space-y-4">
+        <div class="bg-white rounded-xl shadow-2xs border border-slate-200 p-5">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">訂單列表與批次列印管理</h2>
+              <p class="text-xs text-slate-500 mt-0.5">勾選多筆訂單可一鍵批次列印多張出貨單（自動分頁不跑版）</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="text" id="order-search-input" oninput="renderOrdersTable()" placeholder="搜尋單號、流水號、姓名、電話或來源..." class="w-full sm:w-64 rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-sky-600 focus:outline-none" />
+              <select id="order-source-filter" onchange="renderOrdersTable()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white text-slate-700">
+                <option value="">全部訂單來源</option>
+                <option value="EC後台訂單">EC後台訂單</option>
+                <option value="私訊訂購">私訊訂購</option>
+                <option value="7-11 賣貨便">7-11 賣貨便</option>
+                <option value="全家好賣家">全家好賣家</option>
+                <option value="電話/現場訂購">電話/現場訂購</option>
+                <option value="蝦皮購物">蝦皮購物</option>
+              </select>
+              <button onclick="exportOrdersCSV()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition">
+                匯出訂單 CSV
+              </button>
+              <button onclick="batchPrintSelectedOrders()" class="px-3.5 py-1.5 rounded-lg bg-[#1e293b] hover:bg-slate-800 text-white text-xs font-medium transition shadow-2xs">
+                批次列印出貨單 (<span id="selected-orders-count">0</span>)
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto mt-4">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-200 text-xs font-bold text-slate-700 bg-slate-100">
+                  <th class="p-3 w-10 text-center">
+                    <input type="checkbox" id="select-all-orders" onchange="toggleSelectAllOrders(this.checked)" class="rounded border-slate-300 text-sky-600" />
+                  </th>
+                  <th class="p-3">流水號 / 訂單單號</th>
+                  <th class="p-3">訂單日期 / 來源</th>
+                  <th class="p-3">收件人 / 行動電話</th>
+                  <th class="p-3">物流 / 配送地點</th>
+                  <th class="p-3">訂購商品與贈品明細</th>
+                  <th class="p-3 text-right">總計金額</th>
+                  <th class="p-3 text-center">操作</th>
+                </tr>
+              </thead>
+              <tbody id="orders-table-body" class="divide-y divide-slate-200 text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 分頁 3：會員管理與購買紀錄 ==================== -->
+      <section id="tab-members" class="tab-section hidden space-y-4">
+        <div class="bg-white rounded-xl shadow-2xs border border-slate-200 p-5 space-y-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">會員管理與歷史購買紀錄查詢</h2>
+              <p class="text-xs text-slate-500">可搜尋會員姓名、電話、常用地址，或輸入「商品名稱」（如：蒲燒鰻）篩選曾購買該商品的會員</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="text" id="member-search-input" oninput="renderMembersTable()" placeholder="搜尋會員姓名、電話或購買商品..." class="w-full sm:w-64 rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-sky-600 focus:outline-none" />
+              <select id="member-sort-select" onchange="renderMembersTable()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white text-slate-700">
+                <option value="recent">排序：最近購買日期</option>
+                <option value="spent_desc">排序：累積消費金額 (高→低)</option>
+                <option value="count_desc">排序：購買次數 (多→少)</option>
+              </select>
+              <button onclick="openMemberImportModal()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-medium transition shadow-2xs">
+                + 批次匯入會員
+              </button>
+              <button onclick="exportMembersCSV()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition">
+                匯出會員 CSV
+              </button>
+            </div>
+          </div>
+
+          <!-- ERP 會員統計資料表 -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-200 text-xs font-bold text-slate-700 bg-slate-100">
+                  <th class="p-3">會員姓名</th>
+                  <th class="p-3">行動電話</th>
+                  <th class="p-3">預設超商 / 配送地點</th>
+                  <th class="p-3 text-center">購買次數</th>
+                  <th class="p-3 text-right">累積消費金額</th>
+                  <th class="p-3">最近購買日</th>
+                  <th class="p-3">會員備註</th>
+                  <th class="p-3 text-center">操作</th>
+                </tr>
+              </thead>
+              <tbody id="members-table-body" class="divide-y divide-slate-200 text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 分頁 4：商品庫管理 ==================== -->
+      <section id="tab-products" class="tab-section hidden space-y-4">
+        <div class="bg-white rounded-xl shadow-2xs border border-slate-200 p-5 space-y-4">
+          <div class="border-b border-slate-200 pb-3">
+            <h2 class="text-base font-bold text-slate-900">商品庫管理</h2>
+            <p class="text-xs text-slate-500">維護水川商行常用水產商品規格與單價（亦可作為贈品價值參考），開立出貨單時可一鍵點選加入</p>
+          </div>
+
+          <!-- 新增/編輯商品表單 -->
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+            <div class="sm:col-span-7">
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">品名(規格)</label>
+              <input type="text" id="prod-name" placeholder="例如：生鮮白鰻(淨重600g)" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm" />
+            </div>
+            <div class="sm:col-span-3">
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">單價 / 價值</label>
+              <input type="number" id="prod-price" placeholder="650" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm" />
+            </div>
+            <div class="sm:col-span-2 flex items-end">
+              <button onclick="addOrUpdateProduct()" class="w-full bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium py-1.5 px-3 rounded-lg transition">
+                儲存商品
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 bg-slate-100 text-xs font-bold text-slate-700">
+                  <th class="p-3">品名(規格)</th>
+                  <th class="p-3 text-right">預設單價</th>
+                  <th class="p-3 text-center">操作</th>
+                </tr>
+              </thead>
+              <tbody id="products-table-body" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 分頁 5：資料備份 / 匯入與系統設定 ==================== -->
+      <section id="tab-backup" class="tab-section hidden space-y-5">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+          
+          <!-- 商行表頭與 QR Code 設定 -->
+          <div class="bg-white rounded-xl shadow-2xs border border-slate-200 p-5 space-y-3.5">
+            <h2 class="text-base font-bold text-slate-900 border-b border-slate-200 pb-2.5">出貨單表頭與 QR Code 系統設定</h2>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">出貨單主標題</label>
+              <input type="text" id="setting-shop-title" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">商行聯絡電話</label>
+                <input type="text" id="setting-shop-phone" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">下筆新單起始流水號</label>
+                <input type="number" id="setting-next-serial" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">商行營業地址</label>
+              <input type="text" id="setting-shop-address" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">右上角 QR Code 目標網址（預設為「雲林三寶鰻」FB 粉絲專頁）</label>
+              <input type="url" id="setting-qr-url" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono text-slate-700" />
+              <div class="mt-1 flex justify-between items-center">
+                <span class="text-[11px] text-slate-400">掃描出貨單右上角 QR Code 將直接開啟此網址</span>
+                <button type="button" onclick="restoreDefaultFbQrUrl()" class="text-[11px] text-sky-600 hover:underline">恢復雲林三寶鰻粉專網址</button>
+              </div>
+            </div>
+            <button onclick="saveShopSettings()" class="w-full bg-[#1e293b] hover:bg-slate-800 text-white text-sm font-medium py-2 rounded-lg transition">
+              儲存系統設定
+            </button>
+          </div>
+
+          <!-- JSON 備份與還原 -->
+          <div class="bg-white rounded-xl shadow-2xs border border-slate-200 p-5 space-y-3.5">
+            <h2 class="text-base font-bold text-slate-900 border-b border-slate-200 pb-2.5">Google 試算表 (Apps Script) 雲端同步與備份</h2>
+            <p class="text-xs text-slate-500 leading-relaxed">
+              貼上您部署的 Google Apps Script 網頁應用程式網址（Web App URL），即可將所有訂單、會員購買紀錄與商品庫自動同步至您的 Google 試算表，實現多台電腦與手機即時資料互通！
+            </p>
+            <div class="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3.5 space-y-2">
+              <div class="flex items-center justify-between">
+                <label class="text-xs font-bold text-emerald-900">Google Apps Script 部署網址 (Web App URL)</label>
+                <button type="button" onclick="manualPullFromGas()" class="text-[11px] text-emerald-700 hover:underline font-medium">立即從試算表拉取最新資料</button>
+              </div>
+              <div class="flex gap-2">
+                <input type="url" id="setting-gas-url" placeholder="https://script.google.com/macros/s/xxxxx/exec" class="flex-1 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-mono text-slate-700 focus:outline-none" />
+                <button type="button" onclick="saveGasWebAppUrl()" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition shrink-0">
+                  連線並同步
+                </button>
+              </div>
+              <div class="text-[11px] text-emerald-700">提示：若未填寫網址，系統會自動保存於目前瀏覽器本機儲存空間。</div>
+            </div>
+            <div class="bg-sky-50 border border-sky-200 rounded-lg p-3 text-xs text-sky-900 space-y-1 hidden">
+              <div class="font-bold">目前同步工作區識別碼：</div>
+              <div id="sync-workspace-id" class="font-mono text-[11px] break-all text-sky-700 select-all">載入中...</div>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button onclick="exportBackupJSON()" class="flex-1 bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium py-2.5 px-4 rounded-lg transition">
+                下載 JSON 完整備份
+              </button>
+              <label class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-medium py-2.5 px-4 rounded-lg transition text-center cursor-pointer border border-slate-300">
+                匯入還原 JSON 並同步雲端
+                <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden" />
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 pt-2">
+              <button onclick="exportOrdersCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium py-2 px-3 rounded-lg transition">
+                匯出訂單明細 (CSV)
+              </button>
+              <button onclick="exportMembersCSV()" class="bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium py-2 px-3 rounded-lg transition">
+                匯出會員名單 (CSV)
+              </button>
+            </div>
+            <div class="pt-1">
+              <button onclick="openMemberImportModal()" class="w-full bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-medium py-2 px-3 rounded-lg transition">
+                + 批次匯入會員名單 (支援 CSV 檔或貼上文字)
+              </button>
+            </div>
+            <div class="pt-3 border-t border-slate-100">
+              <button onclick="resetDemoData()" class="text-xs text-rose-600 hover:text-rose-700 underline">
+                重置為初始範例資料
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ==================== 批次匯入會員 Modal ==================== -->
+  <div id="member-import-modal" class="no-print fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col border border-slate-200 overflow-hidden">
+      <!-- Modal Header -->
+      <div class="bg-[#1e293b] text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold">批次匯入會員資料</h3>
+          <p class="text-xs text-slate-300 mt-0.5">支援上傳 CSV 檔案或直接從 Excel 複製貼上，匯入後自動即時同步至雲端</p>
+        </div>
+        <button onclick="closeMemberImportModal()" class="text-slate-300 hover:text-white text-2xl leading-none px-2">×</button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-6 overflow-y-auto space-y-4 flex-1 text-sm">
+        <!-- 方式一：上傳 CSV 檔案 -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold text-slate-800 text-xs">方式一：上傳 CSV 檔案（相容本系統匯出之會員 CSV 格式）</span>
+            <button type="button" onclick="downloadMemberImportTemplate()" class="text-xs text-sky-600 hover:text-sky-700 font-medium underline">
+              下載匯入範本 (.csv)
+            </button>
+          </div>
+          <div class="flex items-center gap-3">
+            <label class="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border-2 border-dashed border-sky-300 bg-white hover:bg-sky-50 text-sky-700 font-medium text-xs cursor-pointer transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+              <span>點選選擇會員 CSV 檔案</span>
+              <input type="file" id="member-csv-file-input" accept=".csv,.txt" onchange="handleMemberCsvFileSelect(event)" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <!-- 方式二：直接貼上多筆資料或預覽解析內容 -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="font-bold text-slate-800 text-xs">方式二：直接貼上會員資料（每行一位，欄位用逗號或 Tab 分隔）</label>
+            <span class="text-[11px] text-slate-400">格式：姓名, 電話, 地址/超商, 備註</span>
+          </div>
+          <textarea id="member-import-textarea" rows="5" oninput="previewMemberImportText()" placeholder="王大明, 0912345678, 7-ELEVEN 斗六門市, 偏好冷凍宅配&#10;陳小美, 0988777666, 雲林縣虎尾鎮林森路一段100號, 常客" class="w-full rounded-xl border border-slate-300 p-3 text-xs font-mono focus:border-sky-600 focus:outline-none"></textarea>
+        </div>
+
+        <!-- 合併模式設定 -->
+        <div class="flex items-center justify-between bg-amber-50/70 border border-amber-200 rounded-lg px-3.5 py-2.5 text-xs">
+          <label class="inline-flex items-center gap-2 cursor-pointer text-amber-900 font-medium">
+            <input type="checkbox" id="member-import-overwrite" checked class="rounded border-amber-400 text-sky-600" />
+            <span>若手機號碼已存在，自動更新該會員的姓名、地址與備註（不勾選則跳過舊會員）</span>
+          </label>
+        </div>
+
+        <!-- 解析預覽清單 -->
+        <div id="member-import-preview-box" class="hidden border border-slate-200 rounded-xl overflow-hidden">
+          <div class="bg-slate-100 px-3.5 py-2 text-xs font-bold text-slate-700 flex justify-between items-center">
+            <span>解析預覽（共 <span id="member-import-valid-count" class="text-sky-700">0</span> 筆有效會員資料）</span>
+            <span class="text-[11px] font-normal text-slate-500">最多顯示前 20 筆預覽</span>
+          </div>
+          <div class="max-h-44 overflow-y-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 bg-slate-50 text-slate-500">
+                  <th class="p-2">姓名</th>
+                  <th class="p-2">行動電話</th>
+                  <th class="p-2">超商 / 地址</th>
+                  <th class="p-2">備註</th>
+                  <th class="p-2 text-center">狀態</th>
+                </tr>
+              </thead>
+              <tbody id="member-import-preview-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="bg-slate-50 px-6 py-3.5 border-t border-slate-200 flex justify-end gap-2.5">
+        <button type="button" onclick="closeMemberImportModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-white text-xs font-medium transition">
+          取消
+        </button>
+        <button type="button" onclick="executeBatchMemberImport()" class="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-medium shadow-xs transition">
+          確認匯入並同步雲端
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 會員歷史購買紀錄詳細彈窗 Modal ==================== -->
+  <div id="member-history-modal" class="no-print fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col border border-slate-200 overflow-hidden">
+      <!-- Modal Header -->
+      <div class="bg-[#1e293b] text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2.5">
+            <h3 id="modal-member-name" class="text-lg font-bold"></h3>
+            <span id="modal-member-phone" class="text-xs bg-sky-600 text-white px-2.5 py-0.5 rounded-full font-medium"></span>
+          </div>
+          <p id="modal-member-address" class="text-xs text-slate-300 mt-1"></p>
+        </div>
+        <button onclick="closeMemberHistoryModal()" class="text-slate-300 hover:text-white text-2xl leading-none px-2">×</button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-6 overflow-y-auto space-y-5 flex-1">
+        <!-- 會員統計摘要 -->
+        <div class="grid grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-center">
+          <div>
+            <div class="text-xs text-slate-500">累積消費總額</div>
+            <div id="modal-total-spent" class="text-lg font-bold text-sky-700 mt-0.5">$0</div>
+          </div>
+          <div>
+            <div class="text-xs text-slate-500">歷史訂單總數</div>
+            <div id="modal-order-count" class="text-lg font-bold text-slate-800 mt-0.5">0 筆</div>
+          </div>
+          <div>
+            <div class="text-xs text-slate-500">最近訂購日期</div>
+            <div id="modal-last-date" class="text-sm font-bold text-slate-700 mt-1">-</div>
+          </div>
+        </div>
+
+        <!-- 會員備註編輯區 -->
+        <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3">
+          <label class="block text-xs font-bold text-amber-900 mb-1.5">會員專屬備註（例如：常客、面交地點偏好、冷凍宅配警衛室代收）</label>
+          <div class="flex gap-2">
+            <input type="text" id="modal-member-note-input" placeholder="輸入會員備註..." class="flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-sm focus:outline-none" />
+            <button onclick="saveModalMemberNote()" class="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium transition">
+              更新備註
+            </button>
+          </div>
+        </div>
+
+        <!-- 歷史訂單列表 -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-bold text-slate-800">歷史訂單與購買明細</h4>
+            <button id="modal-new-order-btn" class="text-xs px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-medium transition">
+              + 為此會員開立新訂單
+            </button>
+          </div>
+          <div id="modal-orders-list" class="space-y-3"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 專屬列印容器（平時隱藏，執行 window.print() 時顯示） ==================== -->
+  <div id="print-area-wrapper" class="hidden"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    /**
+     * 水川商行｜電商出貨與會員管理後台系統（雲端即時同步版）
+     */
+    const DEFAULT_FB_QR_URL = 'https://www.facebook.com/p/%E9%9B%B2%E6%9E%97%E4%B8%89%E5%AF%B6%E9%B0%BB-100092679436998/?locale=zh_TW';
+
+    const DEFAULT_SETTINGS = {
+      title: '水川商行出貨單',
+      phone: '0905572928',
+      address: '雲林縣口湖鄉崙東村明仁路12-2號',
+      qrUrl: DEFAULT_FB_QR_URL,
+      nextSerial: 10002
+    };
+
+    const DEFAULT_PRODUCTS = [
+      { id: 'prod_eel_3', name: '蒲燒鰻魚(3尾1KG)(330公克/尾*3)', price: 1000 },
+      { id: 'prod_eel_4', name: '蒲燒鰻魚(4尾1KG)(250公克/尾*4)', price: 1000 },
+      { id: 'prod_eel_5', name: '蒲燒鰻魚(5尾1KG)(200公克/尾*5)', price: 1000 },
+      { id: 'prod_shrimp', name: '白蝦仁', price: 150 },
+      { id: 'prod_milkfish', name: '去刺虱目魚(150-170公克)', price: 150 },
+      { id: 'prod_raw_eel', name: '生鮮白鰻(淨重600g)', price: 650 },
+      { id: 'prod_mullet', name: '台灣頂級野生烏魚子(5兩/片)', price: 1200 }
+    ];
+
+    const DEFAULT_ORDERS = [
+      {
+        id: 'EC202612010001',
+        serial: '10001',
+        date: '2026-12-01',
+        customerName: '李佩芳',
+        customerPhone: '0936975296',
+        address: '7-ELEVEN 莒光門市()',
+        source: 'EC後台訂單',
+        payment: '貨到付款',
+        shipping: '超商取貨',
+        orderNote: '',
+        items: [
+          { name: '蒲燒鰻魚(3尾1KG)(330公克/尾*3)', price: 1000, qty: 1, isGift: false },
+          { name: '去刺虱目魚(150-170公克)', price: 150, qty: 1, isGift: true }
+        ],
+        discount: 0,
+        shippingFee: 129,
+        totalAmount: 1129,
+        totalQty: 2,
+        createdAt: '2026-12-01T10:00:00.000Z'
+      }
+    ];
+
+    const DEFAULT_MEMBERS = [
+      {
+        id: 'M_0936975296',
+        name: '李佩芳',
+        phone: '0936975296',
+        address: '7-ELEVEN 莒光門市()',
+        defaultPayment: '貨到付款',
+        defaultShipping: '超商取貨',
+        note: '常客、偏好超商取貨付款',
+        updatedAt: '2026-12-01T10:00:00.000Z'
+      }
+    ];
+
+    let appState = {
+      settings: { ...DEFAULT_SETTINGS },
+      products: JSON.parse(JSON.stringify(DEFAULT_PRODUCTS)),
+      orders: [],
+      members: [],
+      selectedOrderIds: new Set(),
+      modalMemberId: null,
+      hasInitializedForm: false
+    };
+
+    // Firebase 雲端連線變數
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'shuichuan-erp-default';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+    const DEFAULT_GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbyDxvTfyUkyIgT45i64J0Ac0iXqeE21eNpjGb-YnuaHBL9vF7VB1wNVh-G0ML3O3A0-/exec';
+    const LOCAL_GAS_URL_KEY = 'shuichuan_gas_webapp_url_v1';
+    const LOCAL_FALLBACK_DATA_KEY = 'shuichuan_local_erp_data_v1';
+    let gasWebAppUrl = localStorage.getItem(LOCAL_GAS_URL_KEY) || DEFAULT_GAS_WEBAPP_URL;
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+
+    // 註冊全域函式，確保所有按鈕點擊皆可立即觸發
+    window.switchTab = function(tabName) {
+      document.querySelectorAll('.tab-section').forEach(el => el.classList.add('hidden'));
+      const target = document.getElementById('tab-' + tabName);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.remove('bg-sky-600', 'text-white', 'shadow-xs');
+        btn.classList.add('text-slate-300', 'hover:bg-slate-800', 'hover:text-white');
+      });
+      const activeBtn = document.getElementById('nav-' + tabName);
+      if (activeBtn) {
+        activeBtn.classList.remove('text-slate-300', 'hover:bg-slate-800', 'hover:text-white');
+        activeBtn.classList.add('bg-sky-600', 'text-white', 'shadow-xs');
+      }
+
+      if (tabName === 'orders') renderOrdersTable();
+      if (tabName === 'members') renderMembersTable();
+      if (tabName === 'products') renderProductsTable();
+      if (tabName === 'backup') loadSettingsForm();
+    };
+
+    function setSyncBadge(status, text) {
+      const dot = document.getElementById('cloud-sync-dot');
+      const label = document.getElementById('cloud-sync-text');
+      if (!dot || !label) return;
+      label.textContent = text;
+      dot.className = 'w-2 h-2 rounded-full ';
+      if (status === 'connected') {
+        dot.className += 'bg-emerald-400';
+      } else if (status === 'syncing') {
+        dot.className += 'bg-amber-400 animate-pulse';
+      } else {
+        dot.className += 'bg-rose-400';
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const toast = document.createElement('div');
+      const bg = type === 'error' ? 'bg-rose-600' : type === 'info' ? 'bg-slate-800' : 'bg-emerald-600';
+      toast.className = `${bg} text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg transition-opacity duration-300`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    function showConfirm(title, message, onConfirm) {
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const cancelBtn = document.getElementById('confirm-cancel-btn');
+      const okBtn = document.getElementById('confirm-ok-btn');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+
+      cancelBtn.onclick = cleanup;
+      okBtn.onclick = () => {
+        cleanup();
+        if (onConfirm) onConfirm();
+      };
+    }
+
+    /* ==================== Google Apps Script & 本機儲存雙重同步引擎 ==================== */
+
+    function loadLocalFallback() {
+      try {
+        const raw = localStorage.getItem(LOCAL_FALLBACK_DATA_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (parsed.settings) appState.settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
+        if (Array.isArray(parsed.products) && parsed.products.length) appState.products = parsed.products;
+        if (Array.isArray(parsed.orders)) appState.orders = parsed.orders;
+        if (Array.isArray(parsed.members)) appState.members = parsed.members;
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function saveLocalFallback() {
+      try {
+        localStorage.setItem(LOCAL_FALLBACK_DATA_KEY, JSON.stringify({
+          settings: appState.settings,
+          products: appState.products,
+          orders: appState.orders,
+          members: appState.members
+        }));
+      } catch (e) {}
+    }
+
+    async function fetchFromGasApi(showNotify = false) {
+      if (!gasWebAppUrl) {
+        setSyncBadge('connected', '本機儲存模式');
+        return false;
+      }
+      setSyncBadge('syncing', '正在同步 Google 試算表...');
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 7000);
+
+      try {
+        const res = await fetch(gasWebAppUrl, {
+          method: 'GET',
+          redirect: 'follow',
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const json = await res.json();
+        if (json.status === 'ok' && json.data) {
+          const d = json.data;
+          if (d.settings && Object.keys(d.settings).length > 0) {
+            appState.settings = { ...DEFAULT_SETTINGS, ...d.settings };
+          }
+          if (Array.isArray(d.products) && d.products.length > 0) {
+            appState.products = d.products;
+          } else {
+            // 試算表初次建立時自動寫入預設商品與範例
+            await pushToGasApi('replaceAll', {
+              settings: appState.settings,
+              products: appState.products,
+              members: appState.members,
+              orders: appState.orders
+            });
+          }
+          if (Array.isArray(d.members) && d.members.length > 0) {
+            appState.members = d.members;
+          }
+          if (Array.isArray(d.orders) && d.orders.length > 0) {
+            appState.orders = d.orders;
+          }
+          saveLocalFallback();
+          refreshAllUI();
+          setSyncBadge('connected', 'Google 試算表已同步');
+          if (showNotify) showToast('已成功從 Google 試算表同步最新資料！');
+          return true;
+        }
+        throw new Error(json.message || '回傳格式錯誤');
+      } catch (err) {
+        clearTimeout(timeoutId);
+        console.warn('GAS 連線逾時或失敗，切換至本機暫存繼續運作:', err);
+        setSyncBadge('error', '離線本機模式 (點擊設定檢查網址)');
+        if (showNotify) showToast('連線試算表逾時，請確認 Apps Script 部署權限設為「所有人」', 'error');
+        return false;
+      }
+    }
+
+    async function pushToGasApi(action, payload) {
+      saveLocalFallback();
+      if (!gasWebAppUrl) return;
+      setSyncBadge('syncing', '正在寫入試算表...');
+      try {
+        await fetch(gasWebAppUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action, payload })
+        });
+        setSyncBadge('connected', 'Google 試算表已同步');
+      } catch (err) {
+        console.warn('GAS 寫入失敗:', err);
+        setSyncBadge('error', '寫入失敗 (已存於本機)');
+      }
+    }
+
+    function refreshAllUI() {
+      const headerTitle = document.getElementById('header-shop-name');
+      if (headerTitle) headerTitle.textContent = `${appState.settings.title.replace('出貨單', '')}｜出貨單與會員管理系統`;
+      document.getElementById('sidebar-order-count').textContent = `${appState.orders.length} 筆`;
+      document.getElementById('sidebar-member-count').textContent = `${appState.members.length} 位`;
+      renderQuickProductsBar();
+      renderOrdersTable();
+      renderMembersTable();
+      renderProductsTable();
+      updateLivePreview();
+    }
+
+    /* ==================== 開立出貨單表單與即時預覽邏輯 ==================== */
+
+    function getTodayStr() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function generateOrderId(serial) {
+      const dateCompact = getTodayStr().replace(/-/g, '');
+      const suffix = String(serial).slice(-4).padStart(4, '0');
+      return `EC${dateCompact}${suffix}`;
+    }
+
+    window.resetOrderForm = function(prefillMember = null) {
+      const serial = appState.settings.nextSerial || 10002;
+      document.getElementById('form-serial').value = serial;
+      document.getElementById('form-order-id').value = generateOrderId(serial);
+      document.getElementById('form-date').value = getTodayStr();
+      document.getElementById('form-source').value = 'EC後台訂單';
+
+      if (prefillMember) {
+        document.getElementById('form-phone').value = prefillMember.phone || '';
+        document.getElementById('form-name').value = prefillMember.name || '';
+        document.getElementById('form-address').value = prefillMember.address || '';
+        document.getElementById('form-payment').value = prefillMember.defaultPayment || '貨到付款';
+        document.getElementById('form-shipping').value = prefillMember.defaultShipping || '超商取貨';
+        handleShippingMethodChange(prefillMember.defaultShipping || '超商取貨', false);
+        showMemberBadgeAndNote(prefillMember);
+      } else {
+        document.getElementById('form-phone').value = '';
+        document.getElementById('form-name').value = '';
+        document.getElementById('form-address').value = '';
+        document.getElementById('form-payment').value = '貨到付款';
+        document.getElementById('form-shipping').value = '超商取貨';
+        handleShippingMethodChange('超商取貨', false);
+        document.getElementById('member-badge').classList.add('hidden');
+        document.getElementById('form-member-note-alert').classList.add('hidden');
+      }
+
+      document.getElementById('form-order-note').value = '';
+      document.getElementById('form-discount').value = 0;
+      document.getElementById('form-shipping-fee').value = 0;
+
+      const container = document.getElementById('form-items-container');
+      container.innerHTML = '';
+      addOrderItemRow({ name: '', price: 0, qty: 1, isGift: false });
+      updateLivePreview();
+    };
+
+    window.handleShippingMethodChange = function(method, updatePreview = true) {
+      const label = document.getElementById('form-address-label');
+      const addrInput = document.getElementById('form-address');
+      const feeInput = document.getElementById('form-shipping-fee');
+      if (method === '面交' || method === '自取') {
+        label.textContent = '面交地點 / 備註';
+        addrInput.placeholder = '例如：口湖門市自取 / 北港星巴克面交';
+        feeInput.value = 0;
+      } else if (method === '超商取貨') {
+        label.textContent = '超商名稱 / 門市店號';
+        addrInput.placeholder = '例如：7-ELEVEN 莒光門市()';
+      } else {
+        label.textContent = '宅配收件地址';
+        addrInput.placeholder = '請輸入完整縣市與街道地址';
+      }
+      if (updatePreview) updateLivePreview();
+    };
+
+    function showMemberBadgeAndNote(member) {
+      const badge = document.getElementById('member-badge');
+      const noteAlert = document.getElementById('form-member-note-alert');
+      badge.classList.remove('hidden');
+      if (member.note) {
+        noteAlert.textContent = `會員備註提醒：${member.note}`;
+        noteAlert.classList.remove('hidden');
+      } else {
+        noteAlert.classList.add('hidden');
+      }
+    }
+
+    window.handleMemberAutocomplete = function(keyword) {
+      const listEl = document.getElementById('member-autocomplete-list');
+      const q = String(keyword || '').trim().toLowerCase();
+      if (!q) {
+        listEl.classList.add('hidden');
+        return;
+      }
+      const matches = appState.members.filter(m =>
+        (m.phone && m.phone.includes(q)) || (m.name && m.name.toLowerCase().includes(q))
+      ).slice(0, 6);
+
+      if (matches.length === 0) {
+        listEl.classList.add('hidden');
+        return;
+      }
+
+      listEl.innerHTML = matches.map(m => `
+        <button type="button" onclick="selectAutocompleteMember('${m.id}')" class="w-full text-left px-3 py-2 hover:bg-sky-50 flex items-center justify-between text-xs">
+          <div>
+            <span class="font-bold text-slate-800">${escapeHtml(m.name)}</span>
+            <span class="text-slate-500 ml-1.5">${escapeHtml(m.phone)}</span>
+          </div>
+          <span class="text-slate-400 truncate max-w-[160px]">${escapeHtml(m.address || '')}</span>
+        </button>
+      `).join('');
+      listEl.classList.remove('hidden');
+    };
+
+    window.selectAutocompleteMember = function(memberId) {
+      const m = appState.members.find(item => item.id === memberId);
+      document.getElementById('member-autocomplete-list').classList.add('hidden');
+      if (!m) return;
+      document.getElementById('form-phone').value = m.phone || '';
+      document.getElementById('form-name').value = m.name || '';
+      document.getElementById('form-address').value = m.address || '';
+      if (m.defaultPayment) document.getElementById('form-payment').value = m.defaultPayment;
+      if (m.defaultShipping) {
+        document.getElementById('form-shipping').value = m.defaultShipping;
+        handleShippingMethodChange(m.defaultShipping, false);
+      }
+      showMemberBadgeAndNote(m);
+      updateLivePreview();
+    };
+
+    function renderQuickProductsBar() {
+      const bar = document.getElementById('quick-products-bar');
+      if (!bar) return;
+      bar.innerHTML = appState.products.map(p => `
+        <button type="button" onclick="quickAddProduct('${p.id}')" class="text-[11px] bg-white hover:bg-sky-50 text-slate-700 hover:text-sky-700 border border-slate-300 hover:border-sky-300 px-2 py-1 rounded-md transition shadow-2xs">
+          + ${escapeHtml(p.name)} ($${p.price})
+        </button>
+      `).join('');
+    }
+
+    window.quickAddProduct = function(prodId) {
+      const prod = appState.products.find(p => p.id === prodId);
+      if (!prod) return;
+      const rows = document.querySelectorAll('#form-items-container .item-row');
+      // 若第一列是空白列則直接覆蓋
+      if (rows.length === 1) {
+        const nameInput = rows[0].querySelector('.item-name');
+        if (!nameInput.value.trim()) {
+          nameInput.value = prod.name;
+          rows[0].querySelector('.item-price').value = prod.price;
+          rows[0].querySelector('.item-qty').value = 1;
+          updateLivePreview();
+          return;
+        }
+      }
+      // 若已有同品名且非贈品列則數量 +1
+      for (const row of rows) {
+        const nameVal = row.querySelector('.item-name').value.trim();
+        const isGiftVal = row.querySelector('.item-gift').checked;
+        if (nameVal === prod.name && !isGiftVal) {
+          const qtyInput = row.querySelector('.item-qty');
+          qtyInput.value = (Number(qtyInput.value) || 0) + 1;
+          updateLivePreview();
+          return;
+        }
+      }
+      addOrderItemRow({ name: prod.name, price: prod.price, qty: 1, isGift: false });
+      updateLivePreview();
+    };
+
+    window.addOrderItemRow = function(item = { name: '', price: 0, qty: 1, isGift: false }) {
+      const container = document.getElementById('form-items-container');
+      const row = document.createElement('div');
+      row.className = 'item-row grid grid-cols-12 gap-1.5 items-center bg-slate-50/70 p-1.5 rounded-lg border border-slate-200';
+      row.innerHTML = `
+        <div class="col-span-5">
+          <input type="text" value="${escapeHtml(item.name || '')}" placeholder="輸入商品名稱" oninput="updateLivePreview()" class="item-name w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs focus:border-sky-600 focus:outline-none" />
+        </div>
+        <div class="col-span-2">
+          <input type="number" value="${Number(item.price) || 0}" min="0" oninput="updateLivePreview()" class="item-price w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs text-right focus:border-sky-600 focus:outline-none" />
+        </div>
+        <div class="col-span-2">
+          <input type="number" value="${Number(item.qty) || 1}" min="1" oninput="updateLivePreview()" class="item-qty w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs text-right focus:border-sky-600 focus:outline-none" />
+        </div>
+        <div class="col-span-2 flex justify-center">
+          <input type="checkbox" ${item.isGift ? 'checked' : ''} onchange="updateLivePreview()" class="item-gift w-4 h-4 rounded border-slate-300 text-amber-600 cursor-pointer" title="勾選為贈品（保留單價顯示，小計為 0）" />
+        </div>
+        <div class="col-span-1 flex justify-center">
+          <button type="button" onclick="this.closest('.item-row').remove(); updateLivePreview();" class="text-rose-500 hover:text-rose-700 font-bold text-sm px-1">×</button>
+        </div>
+      `;
+      container.appendChild(row);
+    };
+
+    function collectOrderFromForm() {
+      const rows = document.querySelectorAll('#form-items-container .item-row');
+      const items = [];
+      let subtotal = 0;
+      let totalQty = 0;
+
+      rows.forEach(row => {
+        const name = row.querySelector('.item-name').value.trim();
+        const price = Number(row.querySelector('.item-price').value) || 0;
+        const qty = Number(row.querySelector('.item-qty').value) || 0;
+        const isGift = row.querySelector('.item-gift').checked;
+        if (name || price > 0) {
+          const lineAmount = isGift ? 0 : price * qty;
+          subtotal += lineAmount;
+          totalQty += qty;
+          items.push({ name: name || '未命名商品', price, qty, isGift });
+        }
+      });
+
+      const discount = Number(document.getElementById('form-discount').value) || 0;
+      const shippingFee = Number(document.getElementById('form-shipping-fee').value) || 0;
+      const totalAmount = Math.max(0, subtotal - discount + shippingFee);
+
+      return {
+        id: document.getElementById('form-order-id').value.trim() || generateOrderId(appState.settings.nextSerial),
+        serial: document.getElementById('form-serial').value.trim() || String(appState.settings.nextSerial),
+        date: document.getElementById('form-date').value || getTodayStr(),
+        source: document.getElementById('form-source').value,
+        customerName: document.getElementById('form-name').value.trim(),
+        customerPhone: document.getElementById('form-phone').value.trim(),
+        payment: document.getElementById('form-payment').value,
+        shipping: document.getElementById('form-shipping').value,
+        address: document.getElementById('form-address').value.trim(),
+        orderNote: document.getElementById('form-order-note').value.trim(),
+        items,
+        discount,
+        shippingFee,
+        totalAmount,
+        totalQty,
+        createdAt: new Date().toISOString()
+      };
+    }
+
+    function buildInvoiceHTML(order, qrDomId) {
+      const s = appState.settings;
+      const items = (order.items && order.items.length > 0)
+        ? order.items
+        : [{ name: '（尚未加入商品）', price: 0, qty: 0, isGift: false }];
+
+      const itemRowsHtml = items.map(it => {
+        const displayName = it.isGift ? `${escapeHtml(it.name)}【贈品】` : escapeHtml(it.name);
+        const lineTotal = it.isGift ? 0 : (Number(it.price) * Number(it.qty));
+        return `
+          <tr>
+            <td>${displayName}</td>
+            <td style="text-align:right;">${Number(it.price).toLocaleString()}</td>
+            <td style="text-align:right;">${Number(it.qty).toLocaleString()}</td>
+            <td style="text-align:right;">${lineTotal.toLocaleString()}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const noteHtml = order.orderNote
+        ? `<div style="font-size:13px; color:#111;">備註：${escapeHtml(order.orderNote)}</div>`
+        : '';
+
+      return `
+        <div class="invoice-sheet">
+          <!-- 頂部序號與頁次 -->
+          <div style="display:flex; justify-content:flex-end; align-items:center; gap:24px; font-size:18px; margin-bottom:2px;">
+            <span>${escapeHtml(order.serial || '')}</span>
+            <span>頁次：1/1</span>
+          </div>
+
+          <!-- 商行表頭與右側 FB 粉絲專頁 QR Code -->
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">
+            <div style="width:76px;"></div>
+            <div style="text-align:center; flex:1;">
+              <div style="font-size:22px; font-weight:700; text-decoration:underline; letter-spacing:1px;">
+                ${escapeHtml(s.title)}
+              </div>
+              <div style="font-size:15px; margin-top:2px;">${escapeHtml(s.phone)}</div>
+              <div style="font-size:15px; margin-top:1px;">${escapeHtml(s.address)}</div>
+            </div>
+            <div id="${qrDomId}" style="width:74px; height:74px; flex-shrink:0;"></div>
+          </div>
+
+          <!-- 三欄式訂單與收件人資訊框 -->
+          <div class="invoice-box" style="padding:6px 10px; font-size:14px; line-height:1.6;">
+            <div style="display:grid; grid-template-columns: 1.1fr 1.25fr 0.95fr; gap:8px;">
+              <div>
+                <div>訂單單號：${escapeHtml(order.id)}</div>
+                <div>收件人　：${escapeHtml(order.customerName)}</div>
+                <div>行動電話：${escapeHtml(order.customerPhone)}</div>
+              </div>
+              <div>
+                <div>訂單日期：${escapeHtml(order.date)}</div>
+                <div>訂單來源：${escapeHtml(order.source)}</div>
+                <div>${order.shipping === '面交' || order.shipping === '自取' ? '面交地點' : '超商/地址'}：${escapeHtml(order.address)}</div>
+              </div>
+              <div>
+                <div>&nbsp;</div>
+                <div>金流　　：${escapeHtml(order.payment)}</div>
+                <div>物流　　：${escapeHtml(order.shipping)}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 商品明細與費用匯總表（已移除商品編號與服務費） -->
+          <table class="invoice-table">
+            <thead>
+              <tr>
+                <th style="width:58%;">品名(規格)</th>
+                <th style="width:14%;">單價</th>
+                <th style="width:12%;">數量</th>
+                <th style="width:16%;">金額</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${itemRowsHtml}
+              <tr>
+                <td rowspan="3" style="vertical-align:top; padding:8px;">${noteHtml}</td>
+                <td colspan="2" style="text-align:center;">折扣</td>
+                <td style="text-align:right;">${Number(order.discount || 0).toLocaleString()}</td>
+              </tr>
+              <tr>
+                <td colspan="2" style="text-align:center;">運費</td>
+                <td style="text-align:right;">${Number(order.shippingFee || 0).toLocaleString()}</td>
+              </tr>
+              <tr>
+                <td colspan="2" style="text-align:center; font-weight:700;">總計</td>
+                <td style="text-align:right; font-weight:700;">${Number(order.totalAmount || 0).toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- 底部總數量（已移除收件簽章） -->
+          <div style="display:flex; justify-content:flex-end; margin-top:8px; font-size:15px;">
+            <div>總數量：<span style="display:inline-block; min-width:50px; text-align:right;">${Number(order.totalQty || 0).toLocaleString()}</span></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderQRCodeInto(domId, url) {
+      const el = document.getElementById(domId);
+      if (!el || typeof QRCode === 'undefined') return;
+      el.innerHTML = '';
+      try {
+        new QRCode(el, {
+          text: url || DEFAULT_FB_QR_URL,
+          width: 72,
+          height: 72,
+          colorDark: '#000000',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      } catch (e) {}
+    }
+
+    window.updateLivePreview = function() {
+      const container = document.getElementById('live-invoice-preview');
+      if (!container) return;
+      const order = collectOrderFromForm();
+      const qrId = 'live-preview-qr';
+      container.innerHTML = buildInvoiceHTML(order, qrId);
+      renderQRCodeInto(qrId, appState.settings.qrUrl || DEFAULT_FB_QR_URL);
+    };
+
+    window.saveCurrentOrder = async function(shouldPrint = false) {
+      const order = collectOrderFromForm();
+      if (!order.customerName && !order.customerPhone) {
+        showToast('請至少填寫收件人姓名或行動電話！', 'error');
+        return;
+      }
+
+      // 儲存或更新訂單
+      const existingIdx = appState.orders.findIndex(o => o.id === order.id);
+      if (existingIdx >= 0) {
+        appState.orders[existingIdx] = order;
+      } else {
+        appState.orders.unshift(order);
+        const currentSerialNum = Number(order.serial);
+        if (!isNaN(currentSerialNum) && currentSerialNum >= (appState.settings.nextSerial || 10002)) {
+          appState.settings.nextSerial = currentSerialNum + 1;
+          await pushToGasApi('saveSettings', appState.settings);
+        }
+      }
+
+      // 自動建立或更新會員資料
+      const memberKey = order.customerPhone ? `M_${order.customerPhone}` : `M_${order.customerName}`;
+      const existingMember = appState.members.find(m =>
+        (order.customerPhone && m.phone === order.customerPhone) || (!order.customerPhone && m.name === order.customerName)
+      );
+
+      const memberObj = existingMember ? {
+        ...existingMember,
+        name: order.customerName || existingMember.name,
+        phone: order.customerPhone || existingMember.phone,
+        address: order.address || existingMember.address,
+        defaultPayment: order.payment,
+        defaultShipping: order.shipping,
+        updatedAt: new Date().toISOString()
+      } : {
+        id: memberKey,
+        name: order.customerName || '未命名會員',
+        phone: order.customerPhone || '',
+        address: order.address || '',
+        defaultPayment: order.payment,
+        defaultShipping: order.shipping,
+        note: '',
+        updatedAt: new Date().toISOString()
+      };
+
+      const memIdx = appState.members.findIndex(m => m.id === memberObj.id);
+      if (memIdx >= 0) {
+        appState.members[memIdx] = memberObj;
+      } else {
+        appState.members.unshift(memberObj);
+      }
+
+      refreshAllUI();
+      showToast(`訂單 ${order.id} 已儲存並更新會員資料！`);
+
+      // 背景非同步寫入 Google 試算表
+      pushToGasApi('saveOrder', order);
+      pushToGasApi('saveMember', memberObj);
+
+      if (shouldPrint) {
+        printOrdersList([order]);
+      }
+    };
+
+    /* ==================== 列印引擎（單張與批次列印） ==================== */
+
+    function printOrdersList(ordersToPrint) {
+      if (!ordersToPrint || ordersToPrint.length === 0) {
+        showToast('沒有可列印的出貨單！', 'error');
+        return;
+      }
+      const wrapper = document.getElementById('print-area-wrapper');
+      wrapper.innerHTML = ordersToPrint.map((ord, idx) => `
+        <div class="page-break">
+          ${buildInvoiceHTML(ord, `print-qr-${idx}`)}
+        </div>
+      `).join('');
+
+      ordersToPrint.forEach((_, idx) => {
+        renderQRCodeInto(`print-qr-${idx}`, appState.settings.qrUrl || DEFAULT_FB_QR_URL);
+      });
+
+      setTimeout(() => {
+        window.print();
+      }, 200);
+    }
+
+    window.printSingleCurrentPreview = function() {
+      const order = collectOrderFromForm();
+      printOrdersList([order]);
+    };
+
+    window.printOrderById = function(orderId) {
+      const ord = appState.orders.find(o => o.id === orderId);
+      if (ord) printOrdersList([ord]);
+    };
+
+    /* ==================== 訂單列表管理 ==================== */
+
+    window.renderOrdersTable = function() {
+      const tbody = document.getElementById('orders-table-body');
+      if (!tbody) return;
+      const q = (document.getElementById('order-search-input')?.value || '').trim().toLowerCase();
+      const sourceFilter = document.getElementById('order-source-filter')?.value || '';
+
+      const filtered = appState.orders.filter(o => {
+        if (sourceFilter && o.source !== sourceFilter) return false;
+        if (!q) return true;
+        return (
+          (o.id && o.id.toLowerCase().includes(q)) ||
+          (o.serial && String(o.serial).includes(q)) ||
+          (o.customerName && o.customerName.toLowerCase().includes(q)) ||
+          (o.customerPhone && o.customerPhone.includes(q)) ||
+          (o.source && o.source.toLowerCase().includes(q))
+        );
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-400 text-xs">目前沒有符合條件的訂單紀錄</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(o => {
+        const itemsSummary = (o.items || []).map(it =>
+          `${escapeHtml(it.name)}${it.isGift ? '<span class="text-amber-700 font-bold">[贈]</span>' : ''} ×${it.qty}`
+        ).join('<br>');
+        const checked = appState.selectedOrderIds.has(o.id) ? 'checked' : '';
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="p-3 text-center">
+              <input type="checkbox" ${checked} onchange="toggleSelectOrder('${o.id}', this.checked)" class="rounded border-slate-300 text-sky-600" />
+            </td>
+            <td class="p-3">
+              <div class="font-bold text-slate-800">${escapeHtml(o.serial || '')}</div>
+              <div class="text-xs text-slate-500 font-mono">${escapeHtml(o.id)}</div>
+            </td>
+            <td class="p-3">
+              <div class="text-slate-800">${escapeHtml(o.date)}</div>
+              <div class="text-xs text-sky-700">${escapeHtml(o.source)}</div>
+            </td>
+            <td class="p-3">
+              <div class="font-bold text-slate-800">${escapeHtml(o.customerName)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(o.customerPhone)}</div>
+            </td>
+            <td class="p-3">
+              <div class="text-xs font-medium text-slate-700">${escapeHtml(o.shipping)} / ${escapeHtml(o.payment)}</div>
+              <div class="text-xs text-slate-500 max-w-[180px] truncate" title="${escapeHtml(o.address)}">${escapeHtml(o.address)}</div>
+            </td>
+            <td class="p-3 text-xs text-slate-700 leading-relaxed">${itemsSummary}</td>
+            <td class="p-3 text-right font-bold text-slate-900">$${Number(o.totalAmount || 0).toLocaleString()}</td>
+            <td class="p-3 text-center space-x-1 whitespace-nowrap">
+              <button onclick="printOrderById('${o.id}')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-xs">列印</button>
+              <button onclick="duplicateOrderToForm('${o.id}')" class="px-2.5 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs">再訂購</button>
+              <button onclick="deleteOrderById('${o.id}')" class="px-2 py-1 rounded text-rose-600 hover:bg-rose-50 text-xs">刪除</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      updateSelectedOrdersCount();
+    };
+
+    window.toggleSelectOrder = function(orderId, checked) {
+      if (checked) appState.selectedOrderIds.add(orderId);
+      else appState.selectedOrderIds.delete(orderId);
+      updateSelectedOrdersCount();
+    };
+
+    window.toggleSelectAllOrders = function(checked) {
+      if (checked) {
+        appState.orders.forEach(o => appState.selectedOrderIds.add(o.id));
+      } else {
+        appState.selectedOrderIds.clear();
+      }
+      renderOrdersTable();
+    };
+
+    function updateSelectedOrdersCount() {
+      const el = document.getElementById('selected-orders-count');
+      if (el) el.textContent = appState.selectedOrderIds.size;
+    }
+
+    window.batchPrintSelectedOrders = function() {
+      const list = appState.orders.filter(o => appState.selectedOrderIds.has(o.id));
+      if (list.length === 0) {
+        showToast('請先勾選要批次列印的訂單！', 'error');
+        return;
+      }
+      printOrdersList(list);
+    };
+
+    window.duplicateOrderToForm = function(orderId) {
+      const ord = appState.orders.find(o => o.id === orderId);
+      if (!ord) return;
+      switchTab('create');
+      const serial = appState.settings.nextSerial || 10002;
+      document.getElementById('form-serial').value = serial;
+      document.getElementById('form-order-id').value = generateOrderId(serial);
+      document.getElementById('form-date').value = getTodayStr();
+      document.getElementById('form-source').value = ord.source || 'EC後台訂單';
+      document.getElementById('form-phone').value = ord.customerPhone || '';
+      document.getElementById('form-name').value = ord.customerName || '';
+      document.getElementById('form-payment').value = ord.payment || '貨到付款';
+      document.getElementById('form-shipping').value = ord.shipping || '超商取貨';
+      handleShippingMethodChange(ord.shipping || '超商取貨', false);
+      document.getElementById('form-address').value = ord.address || '';
+      document.getElementById('form-order-note').value = ord.orderNote || '';
+      document.getElementById('form-discount').value = ord.discount || 0;
+      document.getElementById('form-shipping-fee').value = ord.shippingFee || 0;
+
+      const container = document.getElementById('form-items-container');
+      container.innerHTML = '';
+      (ord.items || []).forEach(it => addOrderItemRow(it));
+      updateLivePreview();
+      showToast('已複製歷史訂單內容並產生新單號！');
+    };
+
+    window.deleteOrderById = function(orderId) {
+      showConfirm('刪除訂單確認', `確定要刪除訂單「${orderId}」嗎？刪除後無法復原。`, () => {
+        appState.orders = appState.orders.filter(o => o.id !== orderId);
+        appState.selectedOrderIds.delete(orderId);
+        refreshAllUI();
+        pushToGasApi('deleteOrder', { id: orderId });
+        showToast('訂單已刪除');
+      });
+    };
+
+    /* ==================== 會員管理與歷史購買紀錄 ==================== */
+
+    function getMemberOrders(member) {
+      return appState.orders.filter(o =>
+        (member.phone && o.customerPhone === member.phone) ||
+        (!member.phone && o.customerName === member.name)
+      );
+    }
+
+    window.renderMembersTable = function() {
+      const tbody = document.getElementById('members-table-body');
+      if (!tbody) return;
+      const q = (document.getElementById('member-search-input')?.value || '').trim().toLowerCase();
+      const sortBy = document.getElementById('member-sort-select')?.value || 'recent';
+
+      const enriched = appState.members.map(m => {
+        const orders = getMemberOrders(m);
+        const totalSpent = orders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+        const lastDate = orders.length > 0 ? orders.map(o => o.date).sort().reverse()[0] : '-';
+        const purchasedProductsText = orders.flatMap(o => (o.items || []).map(i => i.name)).join(' ').toLowerCase();
+        return { ...m, orders, totalSpent, orderCount: orders.length, lastDate, purchasedProductsText };
+      });
+
+      const filtered = enriched.filter(m => {
+        if (!q) return true;
+        return (
+          (m.name && m.name.toLowerCase().includes(q)) ||
+          (m.phone && m.phone.includes(q)) ||
+          (m.address && m.address.toLowerCase().includes(q)) ||
+          (m.note && m.note.toLowerCase().includes(q)) ||
+          m.purchasedProductsText.includes(q)
+        );
+      });
+
+      filtered.sort((a, b) => {
+        if (sortBy === 'spent_desc') return b.totalSpent - a.totalSpent;
+        if (sortBy === 'count_desc') return b.orderCount - a.orderCount;
+        return (b.lastDate || '').localeCompare(a.lastDate || '');
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-400 text-xs">找不到符合條件的會員紀錄</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(m => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="p-3 font-bold text-slate-800">${escapeHtml(m.name)}</td>
+          <td class="p-3 text-slate-600 font-mono text-xs">${escapeHtml(m.phone || '-')}</td>
+          <td class="p-3 text-xs text-slate-600 max-w-[200px] truncate">${escapeHtml(m.address || '-')}</td>
+          <td class="p-3 text-center"><span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-xs font-bold">${m.orderCount} 次</span></td>
+          <td class="p-3 text-right font-bold text-slate-900">$${m.totalSpent.toLocaleString()}</td>
+          <td class="p-3 text-xs text-slate-600">${escapeHtml(m.lastDate)}</td>
+          <td class="p-3 text-xs text-amber-800 max-w-[160px] truncate">${escapeHtml(m.note || '')}</td>
+          <td class="p-3 text-center space-x-1 whitespace-nowrap">
+            <button onclick="openMemberHistoryModal('${m.id}')" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white text-xs font-medium">查看購買紀錄</button>
+            <button onclick="createOrderForMember('${m.id}')" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs">開新單</button>
+          </td>
+        </tr>
+      `).join('');
+    };
+
+    window.createOrderForMember = function(memberId) {
+      const m = appState.members.find(item => item.id === memberId);
+      if (!m) return;
+      closeMemberHistoryModal();
+      switchTab('create');
+      resetOrderForm(m);
+    };
+
+    window.openMemberHistoryModal = function(memberId) {
+      const m = appState.members.find(item => item.id === memberId);
+      if (!m) return;
+      appState.modalMemberId = memberId;
+      const orders = getMemberOrders(m);
+      const totalSpent = orders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+      const lastDate = orders.length > 0 ? orders.map(o => o.date).sort().reverse()[0] : '尚無訂單';
+
+      document.getElementById('modal-member-name').textContent = m.name;
+      document.getElementById('modal-member-phone').textContent = m.phone || '無電話';
+      document.getElementById('modal-member-address').textContent = `預設配送：${m.defaultShipping || ''}｜${m.address || '未填寫地址'}`;
+      document.getElementById('modal-total-spent').textContent = `$${totalSpent.toLocaleString()}`;
+      document.getElementById('modal-order-count').textContent = `${orders.length} 筆`;
+      document.getElementById('modal-last-date').textContent = lastDate;
+      document.getElementById('modal-member-note-input').value = m.note || '';
+      document.getElementById('modal-new-order-btn').onclick = () => createOrderForMember(m.id);
+
+      const listEl = document.getElementById('modal-orders-list');
+      if (orders.length === 0) {
+        listEl.innerHTML = `<div class="text-center text-xs text-slate-400 py-6 bg-slate-50 rounded-xl">此會員目前尚無歷史訂單紀錄</div>`;
+      } else {
+        listEl.innerHTML = orders.map(o => `
+          <div class="border border-slate-200 rounded-xl p-3.5 bg-slate-50/60 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+              <div class="text-xs">
+                <span class="font-bold text-slate-800">${escapeHtml(o.date)}</span>
+                <span class="text-slate-500 ml-2 font-mono">${escapeHtml(o.id)}</span>
+                <span class="ml-2 px-2 py-0.5 rounded bg-sky-100 text-sky-800">${escapeHtml(o.source)}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-sm text-slate-900">$${Number(o.totalAmount || 0).toLocaleString()}</span>
+                <button onclick="closeMemberHistoryModal(); duplicateOrderToForm('${o.id}')" class="px-2.5 py-1 rounded bg-sky-600 text-white text-xs">一鍵再訂購</button>
+                <button onclick="printOrderById('${o.id}')" class="px-2.5 py-1 rounded bg-slate-800 text-white text-xs">補印出貨單</button>
+              </div>
+            </div>
+            <div class="text-xs text-slate-700 space-y-1">
+              ${(o.items || []).map(it => `
+                <div class="flex justify-between">
+                  <span>${escapeHtml(it.name)} ${it.isGift ? '<span class="text-amber-700 font-bold">【贈品】</span>' : ''} × ${it.qty}</span>
+                  <span>${it.isGift ? `價值 $${it.price} (贈送 $0)` : `$${(it.price * it.qty).toLocaleString()}`}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `).join('');
+      }
+
+      const modal = document.getElementById('member-history-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    };
+
+    window.closeMemberHistoryModal = function() {
+      const modal = document.getElementById('member-history-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    };
+
+    window.saveModalMemberNote = function() {
+      const m = appState.members.find(item => item.id === appState.modalMemberId);
+      if (!m) return;
+      m.note = document.getElementById('modal-member-note-input').value.trim();
+      m.updatedAt = new Date().toISOString();
+      refreshAllUI();
+      pushToGasApi('saveMember', m);
+      showToast('會員備註已更新！');
+    };
+
+    /* ==================== 批次匯入會員功能 ==================== */
+
+    let parsedImportMembers = [];
+
+    window.openMemberImportModal = function() {
+      document.getElementById('member-import-textarea').value = '';
+      document.getElementById('member-import-preview-box').classList.add('hidden');
+      parsedImportMembers = [];
+      const modal = document.getElementById('member-import-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    };
+
+    window.closeMemberImportModal = function() {
+      const modal = document.getElementById('member-import-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    };
+
+    window.downloadMemberImportTemplate = function() {
+      const csv = '\uFEFF會員姓名,行動電話,預設超商或地址,會員備註\n王大明,0912345678,7-ELEVEN 斗六門市,偏好冷凍宅配\n陳小美,0988777666,雲林縣虎尾鎮林森路一段100號,常客\n';
+      downloadBlob(csv, '水川商行_會員匯入範本.csv', 'text/csv;charset=utf-8;');
+    };
+
+    window.handleMemberCsvFileSelect = function(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById('member-import-textarea').value = e.target.result || '';
+        previewMemberImportText();
+      };
+      reader.readAsText(file, 'UTF-8');
+    };
+
+    window.previewMemberImportText = function() {
+      const raw = document.getElementById('member-import-textarea').value.trim();
+      const previewBox = document.getElementById('member-import-preview-box');
+      const tbody = document.getElementById('member-import-preview-tbody');
+      if (!raw) {
+        previewBox.classList.add('hidden');
+        parsedImportMembers = [];
+        return;
+      }
+
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const results = [];
+      lines.forEach((line, idx) => {
+        const cols = line.includes('\t') ? line.split('\t') : line.split(',');
+        const clean = cols.map(c => c.replace(/^["']|["']$/g, '').trim());
+        if (idx === 0 && (clean[0].includes('姓名') || clean[1]?.includes('電話'))) return;
+        const name = clean[0] || '';
+        let phone = (clean[1] || '').replace(/[^0-9]/g, '');
+        if (phone.length === 9 && phone.startsWith('9')) phone = '0' + phone;
+        const address = clean[2] || '';
+        const note = clean[3] || '';
+        if (!name && !phone) return;
+        const exists = appState.members.some(m => phone && m.phone === phone);
+        results.push({ name: name || '未命名會員', phone, address, note, exists });
+      });
+
+      parsedImportMembers = results;
+      document.getElementById('member-import-valid-count').textContent = results.length;
+      tbody.innerHTML = results.slice(0, 20).map(r => `
+        <tr>
+          <td class="p-2 font-medium">${escapeHtml(r.name)}</td>
+          <td class="p-2 font-mono">${escapeHtml(r.phone || '-')}</td>
+          <td class="p-2 truncate max-w-[160px]">${escapeHtml(r.address)}</td>
+          <td class="p-2 truncate max-w-[120px]">${escapeHtml(r.note)}</td>
+          <td class="p-2 text-center">${r.exists ? '<span class="text-amber-700 font-bold">已存在</span>' : '<span class="text-emerald-700 font-bold">新增</span>'}</td>
+        </tr>
+      `).join('');
+      previewBox.classList.remove('hidden');
+    };
+
+    window.executeBatchMemberImport = function() {
+      if (parsedImportMembers.length === 0) {
+        showToast('請先輸入或上傳有效的會員資料！', 'error');
+        return;
+      }
+      const overwrite = document.getElementById('member-import-overwrite').checked;
+      const toSync = [];
+
+      parsedImportMembers.forEach(item => {
+        const existing = appState.members.find(m => item.phone && m.phone === item.phone);
+        if (existing) {
+          if (overwrite) {
+            existing.name = item.name || existing.name;
+            existing.address = item.address || existing.address;
+            existing.note = item.note || existing.note;
+            existing.updatedAt = new Date().toISOString();
+            toSync.push(existing);
+          }
+        } else {
+          const newMem = {
+            id: item.phone ? `M_${item.phone}` : `M_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name: item.name,
+            phone: item.phone,
+            address: item.address,
+            defaultPayment: '貨到付款',
+            defaultShipping: '超商取貨',
+            note: item.note,
+            updatedAt: new Date().toISOString()
+          };
+          appState.members.unshift(newMem);
+          toSync.push(newMem);
+        }
+      });
+
+      refreshAllUI();
+      closeMemberImportModal();
+      if (toSync.length > 0) {
+        pushToGasApi('batchSaveMembers', toSync);
+      }
+      showToast(`成功匯入 / 更新 ${toSync.length} 位會員資料！`);
+    };
+
+    /* ==================== 商品庫管理 ==================== */
+
+    window.renderProductsTable = function() {
+      const tbody = document.getElementById('products-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = appState.products.map(p => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-3 font-medium text-slate-800">${escapeHtml(p.name)}</td>
+          <td class="p-3 text-right font-bold text-slate-900">$${Number(p.price).toLocaleString()}</td>
+          <td class="p-3 text-center space-x-2">
+            <button onclick="editProductRow('${p.id}')" class="text-xs text-sky-600 hover:underline">編輯</button>
+            <button onclick="deleteProductRow('${p.id}')" class="text-xs text-rose-600 hover:underline">刪除</button>
+          </td>
+        </tr>
+      `).join('');
+    };
+
+    window.addOrUpdateProduct = function() {
+      const name = document.getElementById('prod-name').value.trim();
+      const price = Number(document.getElementById('prod-price').value) || 0;
+      if (!name) {
+        showToast('請輸入商品品名(規格)！', 'error');
+        return;
+      }
+      const existing = appState.products.find(p => p.name === name);
+      let savedProd;
+      if (existing) {
+        existing.price = price;
+        savedProd = existing;
+      } else {
+        savedProd = { id: `prod_${Date.now()}`, name, price };
+        appState.products.push(savedProd);
+      }
+      document.getElementById('prod-name').value = '';
+      document.getElementById('prod-price').value = '';
+      refreshAllUI();
+      pushToGasApi('saveProduct', savedProd);
+      showToast('商品庫已儲存！');
+    };
+
+    window.editProductRow = function(prodId) {
+      const p = appState.products.find(item => item.id === prodId);
+      if (!p) return;
+      document.getElementById('prod-name').value = p.name;
+      document.getElementById('prod-price').value = p.price;
+    };
+
+    window.deleteProductRow = function(prodId) {
+      appState.products = appState.products.filter(p => p.id !== prodId);
+      refreshAllUI();
+      pushToGasApi('deleteProduct', { id: prodId });
+      showToast('商品已刪除');
+    };
+
+    /* ==================== 系統設定、匯出與 JSON 備份 ==================== */
+
+    function loadSettingsForm() {
+      const s = appState.settings;
+      document.getElementById('setting-shop-title').value = s.title || '';
+      document.getElementById('setting-shop-phone').value = s.phone || '';
+      document.getElementById('setting-shop-address').value = s.address || '';
+      document.getElementById('setting-next-serial').value = s.nextSerial || 10002;
+      document.getElementById('setting-qr-url').value = s.qrUrl || DEFAULT_FB_QR_URL;
+      const gasInput = document.getElementById('setting-gas-url');
+      if (gasInput) gasInput.value = gasWebAppUrl || '';
+    }
+
+    window.restoreDefaultFbQrUrl = function() {
+      document.getElementById('setting-qr-url').value = DEFAULT_FB_QR_URL;
+    };
+
+    window.saveShopSettings = function() {
+      appState.settings.title = document.getElementById('setting-shop-title').value.trim() || DEFAULT_SETTINGS.title;
+      appState.settings.phone = document.getElementById('setting-shop-phone').value.trim() || DEFAULT_SETTINGS.phone;
+      appState.settings.address = document.getElementById('setting-shop-address').value.trim() || DEFAULT_SETTINGS.address;
+      appState.settings.nextSerial = Number(document.getElementById('setting-next-serial').value) || 10002;
+      appState.settings.qrUrl = document.getElementById('setting-qr-url').value.trim() || DEFAULT_FB_QR_URL;
+
+      refreshAllUI();
+      pushToGasApi('saveSettings', appState.settings);
+      showToast('系統設定已儲存並同步！');
+    };
+
+    window.saveGasWebAppUrl = async function() {
+      const val = (document.getElementById('setting-gas-url')?.value || '').trim();
+      if (val) {
+        gasWebAppUrl = val;
+        localStorage.setItem(LOCAL_GAS_URL_KEY, val);
+        await fetchFromGasApi(true);
+      } else {
+        localStorage.removeItem(LOCAL_GAS_URL_KEY);
+        gasWebAppUrl = DEFAULT_GAS_WEBAPP_URL;
+        const gasInput = document.getElementById('setting-gas-url');
+        if (gasInput) gasInput.value = gasWebAppUrl;
+        await fetchFromGasApi(true);
+        showToast('已重設為預設 Google 試算表連線網址', 'info');
+      }
+    };
+
+    window.manualPullFromGas = async function() {
+      await fetchFromGasApi(true);
+    };
+
+    window.exportOrdersCSV = function() {
+      const headers = ['訂單單號', '流水號', '訂單日期', '訂單來源', '收件人', '行動電話', '金流', '物流', '超商或地址', '商品明細', '折扣', '運費', '總計金額', '總數量', '備註'];
+      const rows = appState.orders.map(o => [
+        o.id, o.serial, o.date, o.source, o.customerName, `="${o.customerPhone}"`,
+        o.payment, o.shipping, o.address,
+        (o.items || []).map(i => `${i.name}${i.isGift ? '[贈品]' : ''}x${i.qty}`).join(' / '),
+        o.discount, o.shippingFee, o.totalAmount, o.totalQty, o.orderNote || ''
+      ]);
+      const csv = '\uFEFF' + [headers, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      downloadBlob(csv, `水川商行_訂單明細_${getTodayStr()}.csv`, 'text/csv;charset=utf-8;');
+    };
+
+    window.exportMembersCSV = function() {
+      const headers = ['會員姓名', '行動電話', '預設超商或地址', '購買次數', '累積消費金額', '最近購買日', '會員備註'];
+      const rows = appState.members.map(m => {
+        const ords = getMemberOrders(m);
+        const spent = ords.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+        const last = ords.length ? ords.map(o => o.date).sort().reverse()[0] : '';
+        return [m.name, `="${m.phone || ''}"`, m.address || '', ords.length, spent, last, m.note || ''];
+      });
+      const csv = '\uFEFF' + [headers, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      downloadBlob(csv, `水川商行_會員名單_${getTodayStr()}.csv`, 'text/csv;charset=utf-8;');
+    };
+
+    window.exportBackupJSON = function() {
+      const data = {
+        exportedAt: new Date().toISOString(),
+        settings: appState.settings,
+        products: appState.products,
+        members: appState.members,
+        orders: appState.orders
+      };
+      downloadBlob(JSON.stringify(data, null, 2), `水川商行_完整備份_${getTodayStr()}.json`, 'application/json');
+    };
+
+    window.importBackupJSON = function(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed.settings) appState.settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
+          if (Array.isArray(parsed.products)) appState.products = parsed.products;
+          if (Array.isArray(parsed.members)) appState.members = parsed.members;
+          if (Array.isArray(parsed.orders)) appState.orders = parsed.orders;
+          refreshAllUI();
+          await pushToGasApi('replaceAll', {
+            settings: appState.settings,
+            products: appState.products,
+            members: appState.members,
+            orders: appState.orders
+          });
+          showToast('JSON 備份還原成功並已同步至雲端！');
+        } catch (err) {
+          showToast('JSON 檔案格式不正確！', 'error');
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    window.resetDemoData = function() {
+      showConfirm('重置範例資料', '確定要將資料重置為初始範例狀態嗎？', async () => {
+        appState.settings = { ...DEFAULT_SETTINGS };
+        appState.products = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
+        appState.members = JSON.parse(JSON.stringify(DEFAULT_MEMBERS));
+        appState.orders = JSON.parse(JSON.stringify(DEFAULT_ORDERS));
+        refreshAllUI();
+        resetOrderForm();
+        await pushToGasApi('replaceAll', {
+          settings: appState.settings,
+          products: appState.products,
+          members: appState.members,
+          orders: appState.orders
+        });
+        showToast('已重置為初始範例資料');
+      });
+    };
+
+    function downloadBlob(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /* ==================== 系統啟動初始化（先立即渲染介面，再背景非同步連線） ==================== */
+    function initSystem() {
+      const hasLocal = loadLocalFallback();
+      if (!hasLocal) {
+        appState.orders = JSON.parse(JSON.stringify(DEFAULT_ORDERS));
+        appState.members = JSON.parse(JSON.stringify(DEFAULT_MEMBERS));
+      }
+      refreshAllUI();
+      resetOrderForm();
+      // 背景同步 Google 試算表，不阻塞畫面操作
+      fetchFromGasApi(false);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initSystem);
+    } else {
+      initSystem();
+    }
+  </script>
+</body>
+</html>
